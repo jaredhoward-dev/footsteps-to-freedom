@@ -1,0 +1,11 @@
+# Base-owned paths this repo has decided not to carry. The templates repo's
+# project sync reads this file (one path per line) and leaves these out, so a
+# deliberate removal is not proposed again as a gap.
+
+# Removed in #40: Dependabot maintains this repo's lockfile itself, so the
+# lockfile-sync workflow had nothing to do here.
+.github/workflows/dependabot-lockfile.yml
+
+# Documents the `CI gate` check that a project's ci.yml emits. This repo has
+# no ci.yml and no CI gate, so the note does not apply.
+.github/workflows/README-ci-gate.md

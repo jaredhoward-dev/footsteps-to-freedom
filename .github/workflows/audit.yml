@@ -1,9 +1,23 @@
 name: Dependency audit
 
-# Weekly scheduled audit + manual trigger. Runs `pnpm audit` against all
-# workspaces and opens an issue if any vulnerabilities at moderate or
+# Weekly scheduled audit + manual trigger. Audits every JavaScript lockfile
+# at the repo root and opens an issue if any vulnerabilities at moderate or
 # higher severity are found. Closes the issue automatically when the next
 # clean run completes.
+#
+# Which lockfiles: `pnpm-lock.yaml` (pnpm audit) and `package-lock.json`
+# (npm audit --package-lock-only), each only if present. Audit EVERY
+# lockfile something installs from: in one estate project only the pnpm
+# lockfile was checked while CI's `npm ci` jobs installed from
+# package-lock.json, and two high-severity advisories sat in it unreported
+# behind a clean pnpm audit. Dependabot does not close that gap either — it
+# bumps DECLARED dependencies, so a transitive dependency deep under a `^`
+# range is only refreshed by an audit fix.
+#
+# A repo with neither lockfile (a Python- or Go-only template) gets a
+# notice and a green run. CUSTOMISE: a lockfile in a subdirectory needs its
+# path in the detect step; other ecosystems (pip-audit, cargo audit,
+# govulncheck) can be added as further steps writing to the same summary.
 on:
   schedule:
     # 06:00 UTC every Monday — early enough to land in the inbox before
@@ -19,47 +33,90 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # gh reads GH_TOKEN from the step env; git never needs the token.
+          persist-credentials: false
+
+      - name: Detect lockfiles
+        id: detect
+        run: |
+          pnpm=false; npm=false
+          [ -f pnpm-lock.yaml ] && pnpm=true
+          [ -f package-lock.json ] && npm=true
+          echo "pnpm=$pnpm" >> "$GITHUB_OUTPUT"
+          echo "npm=$npm" >> "$GITHUB_OUTPUT"
+          if [ "$pnpm" = false ] && [ "$npm" = false ]; then
+            echo "::notice::No pnpm-lock.yaml or package-lock.json at the repo root — nothing for this workflow to audit. Add other ecosystems' audits here or delete the workflow."
+          fi
 
       - name: Set up pnpm
+        if: steps.detect.outputs.pnpm == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        # This repo's package.json has no `packageManager`, so the version is
+        # named here. If `packageManager` is ever added, drop `version:`:
+        # naming both fails the step (ERR_PNPM_BAD_PM_VERSION).
         with:
           version: 10
 
       - name: Set up Node
+        if: steps.detect.outputs.pnpm == 'true' || steps.detect.outputs.npm == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: 24
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run pnpm audit
+      # No install and no dependency cache: `pnpm audit` and
+      # `npm audit --package-lock-only` read the lockfile, not node_modules,
+      # so installing would only run every package's lifecycle scripts next
+      # to an issues-write token, and write a main-scope cache entry for
+      # other workflows to restore.
+      - name: Run dependency audits
         id: audit
+        if: steps.detect.outputs.pnpm == 'true' || steps.detect.outputs.npm == 'true'
+        env:
+          HAS_PNPM: ${{ steps.detect.outputs.pnpm }}
+          HAS_NPM: ${{ steps.detect.outputs.npm }}
         run: |
           set +e
           # --audit-level=moderate ignores low/info findings (typically
           # noise from dev-only deps with no real exposure). The exit
           # code is non-zero when issues are found at >= the level.
-          pnpm audit --audit-level=moderate --json > audit.json
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
-          if [ -s audit.json ]; then
-            echo "## pnpm audit findings (moderate or higher)" > audit-summary.md
-            echo "" >> audit-summary.md
-            echo '```json' >> audit-summary.md
-            head -c 60000 audit.json >> audit-summary.md
-            echo '' >> audit-summary.md
-            echo '```' >> audit-summary.md
-          else
-            echo "No findings." > audit-summary.md
+          failed=0
+          echo "## Dependency audit findings (moderate or higher)" > audit-summary.md
+          if [ "$HAS_PNPM" = true ]; then
+            pnpm audit --audit-level=moderate --json > audit-pnpm.json
+            code=$?
+            [ "$code" = 0 ] || failed=1
+            {
+              echo ""
+              echo "### pnpm-lock.yaml (exit $code)"
+              echo '```json'
+              head -c 30000 audit-pnpm.json
+              echo ''
+              echo '```'
+            } >> audit-summary.md
           fi
+          if [ "$HAS_NPM" = true ]; then
+            npm audit --audit-level=moderate --package-lock-only --json > audit-npm.json
+            code=$?
+            [ "$code" = 0 ] || failed=1
+            {
+              echo ""
+              echo "### package-lock.json (exit $code)"
+              echo '```json'
+              head -c 30000 audit-npm.json
+              echo ''
+              echo '```'
+            } >> audit-summary.md
+          fi
+          echo "exit_code=$failed" >> "$GITHUB_OUTPUT"
           cat audit-summary.md
 
       - name: Open or update tracking issue on findings
-        if: steps.audit.outputs.exit_code != '0'
+        if: steps.audit.outcome == 'success' && steps.audit.outputs.exit_code != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -69,7 +126,7 @@ jobs:
           # there. Lets the workflow run cleanly on a fresh repo.
           gh label create dependency-audit --repo "$REPO" \
             --color FBCA04 \
-            --description "Findings from the scheduled pnpm audit workflow" \
+            --description "Findings from the scheduled dependency-audit workflow" \
             2>/dev/null || true
 
           # Look for an existing open issue tagged "dependency-audit". If
@@ -84,13 +141,13 @@ jobs:
               --body "Re-detected on $(date -u +%Y-%m-%d). See workflow run $GITHUB_RUN_ID."
           else
             gh issue create --repo "$REPO" \
-              --title "pnpm audit: vulnerabilities detected" \
+              --title "Dependency audit: vulnerabilities detected" \
               --body-file "$body_file" \
               --label dependency-audit
           fi
 
       - name: Close tracking issue on clean run
-        if: steps.audit.outputs.exit_code == '0'
+        if: steps.audit.outcome == 'success' && steps.audit.outputs.exit_code == '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
