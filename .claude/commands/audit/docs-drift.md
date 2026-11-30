@@ -29,7 +29,7 @@ delta.
    - "Commands" against the root scripts, name by name;
    - "Tests live in …" against where test files actually are;
    - template leftovers: "find-and-replace the project name", stale
-     paths (`~/repos/` where the estate uses `~/github/`), features this
+     paths (a checkout root other than the one the project actually uses), features this
      project doesn't have (accounts, a CMS, a database, payments).
 
 2. **Root `package.json` comment keys** (if any). Each `//-- <group> --`
