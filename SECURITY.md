@@ -47,7 +47,7 @@ Out of scope:
 
 This repository ships with:
 
-- **Secret scanning** — `.github/workflows/secret-scan.yml` runs TruffleHog on every push and PR, and over the full history weekly; a verified (live) or unverifiable credential fails it. `.pre-commit-config.yaml` runs gitleaks locally before commit, with reviewed false positives in `.gitleaks.toml` / `.gitleaksignore`.
+- **Secret scanning** — `.github/workflows/secret-scan.yml` runs TruffleHog on every push and PR, and over the full history weekly through `.github/workflows/secret-scan-sweep.yml`, which opens a `secret-scan` issue when that sweep fails; a verified (live) or unverifiable credential fails it. A synthetic value in a past commit that a `trufflehog:ignore` comment can't reach is listed, after review, in `.github/secret-scan-reviewed.txt` (exact commit, file, line and detector; a verified finding still fails). `.pre-commit-config.yaml` runs gitleaks locally before commit, with reviewed false positives in `.gitleaks.toml` / `.gitleaksignore`.
 - **Dependency audit** — `.github/workflows/audit.yml` audits the lockfiles weekly and keeps a tracking issue open while moderate-or-higher findings exist.
 - **Static analysis** — `.github/workflows/security.yml` runs CodeQL (SAST) on the configured languages on every PR + weekly.
 - **Supply-chain scoring** — `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly; results flow to the Security tab.
