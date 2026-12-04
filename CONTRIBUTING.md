@@ -120,7 +120,7 @@ A scripts block that drifts from this format is a structure-guard violation: fix
 These come from the `templates` repo's `base` branch and are kept in sync from there; propose changes to them there, not here.
 
 - `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/` (agents, commands, hooks, `settings.json`). The agents and commands ship with placeholders and are adapted per project (`.claude/README.md`).
-- `.github/workflows/secret-scan.yml` — secret scanning (TruffleHog)
+- `.github/workflows/secret-scan.yml` + `.github/scripts/secret_scan_report.py` (and its test) — secret scanning (TruffleHog); `.github/workflows/secret-scan-sweep.yml` — its weekly full-history run, which opens an issue when it fails. `.github/secret-scan-reviewed.txt` ships with its header only; its entries are project-owned
 - `.github/workflows/audit.yml` — weekly dependency audit + auto-issue
 - `.github/workflows/security.yml` — CodeQL static analysis + container scanning; reads an optional project-owned `.github/codeql/codeql-config.yml` (start from the `.example`)
 - `.github/workflows/coverage.yml` + `scripts/coverage-report/` — weekly coverage report, never a gate; needs a root `test:coverage` script
