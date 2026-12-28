@@ -30,8 +30,8 @@
 		"mdsvex": "^0.12.8",
 		"normalize.css": "8.0.1",
 		"storybook": "8.3.7",
-		"svelte": "5.61.0",
-		"svelte-check": "4.8.0",
+		"svelte": "5.63.0",
+		"svelte-check": "4.8.1",
 		"typescript": "6.0.3",
 		"unplugin-icons": "24.0.1",
 		"vite": "5.4.0"
